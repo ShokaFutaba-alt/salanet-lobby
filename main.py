@@ -8,7 +8,7 @@ app = FastAPI(title="SalaNet Lobby Server", version="0.1.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 rooms = {}
 lock = Lock()
-TTL = 90
+TTL = 86400
 
 class NewRoom(BaseModel):
     player: str = Field(min_length=1, max_length=24)
