@@ -1,0 +1,5 @@
+SALANET INTERNET 0.1
+Servidor independente para descoberta de salas; não modifica nem integra o jogo e não transmite partidas.
+As salas ficam na memória e desaparecem se o serviço reiniciar ou após 90 segundos sem atividade.
+
+Para publicar, os três ficheiros main.py, requirements.txt e render.yaml serão enviados para um repositório GitHub e ligados a um alojamento Python compatível com render.yaml.
