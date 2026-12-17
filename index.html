@@ -28,6 +28,7 @@
     button:disabled { opacity:.55; cursor:wait; }
     .primary { background:var(--accent); color:#071a16; width:100%; margin-top:15px; }
     .secondary { background:#263b59; color:var(--text); }
+    .danger { background:#642e38; color:#ffd0d0; width:100%; margin-top:12px; }
     .joinrow { display:flex; gap:9px; align-items:end; }
     .joinrow .field { flex:1; min-width:0; }
     .joinrow button { margin-bottom:0; }
@@ -84,6 +85,7 @@
         <div class="field"><input id="rid" maxlength="6" placeholder="Ex.: A0D157" autocapitalize="characters"></div>
         <button class="secondary" id="join">Entrar</button>
       </div>
+      <button class="danger" id="leave" hidden>↩ Sair da sala atual</button>
     </section>
 
     <div class="rooms-head">
@@ -97,12 +99,18 @@
 
 <script>
 const $ = (id) => document.getElementById(id);
+let activeRoom = null;
+
 function notice(message, error=false) {
   const el = $("notice");
   el.textContent = message;
   el.className = error ? "show error" : "show";
 }
-function playerName() { return $("player").value.trim(); }
+
+function playerName() {
+  return $("player").value.trim();
+}
+
 async function request(url, options={}) {
   const response = await fetch(url, {
     headers: {"Content-Type":"application/json", ...(options.headers || {})},
@@ -112,6 +120,7 @@ async function request(url, options={}) {
   if (!response.ok) throw new Error(data.detail || data.message || `Erro ${response.status}`);
   return data;
 }
+
 function normalizeRooms(data) {
   const list = data.rooms || data.quartos || [];
   return list.map(r => ({
@@ -121,9 +130,11 @@ function normalizeRooms(data) {
     capacity:r.capacity ?? r.capacidade ?? 2
   }));
 }
+
 function renderRooms(list) {
   const root = $("rooms");
   root.replaceChildren();
+
   if (!list.length) {
     const empty = document.createElement("div");
     empty.className = "empty";
@@ -131,27 +142,47 @@ function renderRooms(list) {
     root.append(empty);
     return;
   }
+
   list.forEach(r => {
     const card = document.createElement("article");
     card.className = "room";
-    const top = document.createElement("div"); top.className = "roomtop";
-    const name = document.createElement("div"); name.className = "roomname"; name.textContent = r.room;
+
+    const top = document.createElement("div");
+    top.className = "roomtop";
+
+    const name = document.createElement("div");
+    name.className = "roomname";
+    name.textContent = r.room;
+
     const pill = document.createElement("span");
     const full = Number(r.players) >= Number(r.capacity);
     pill.className = "pill " + (full ? "full" : "open");
     pill.textContent = full ? "Cheia" : "Disponível";
     top.append(name,pill);
-    const meta = document.createElement("div"); meta.className = "meta";
+
+    const meta = document.createElement("div");
+    meta.className = "meta";
     meta.textContent = `${r.host} · ${r.players}/${r.capacity} jogadores`;
-    const foot = document.createElement("div"); foot.className = "roomfoot";
-    const id = document.createElement("span"); id.className = "roomid"; id.textContent = `ID ${r.id}`;
-    const btn = document.createElement("button"); btn.className = "secondary";
+
+    const foot = document.createElement("div");
+    foot.className = "roomfoot";
+
+    const id = document.createElement("span");
+    id.className = "roomid";
+    id.textContent = `ID ${r.id}`;
+
+    const btn = document.createElement("button");
+    btn.className = "secondary";
     btn.textContent = full ? "Sala cheia" : "Entrar";
     btn.disabled = full;
     btn.addEventListener("click", () => joinRoom(r.id));
-    foot.append(id,btn); card.append(top,meta,foot); root.append(card);
+
+    foot.append(id,btn);
+    card.append(top,meta,foot);
+    root.append(card);
   });
 }
+
 async function loadRooms() {
   try {
     const data = await request("/rooms");
@@ -161,35 +192,96 @@ async function loadRooms() {
     notice(e.message, true);
   }
 }
+
 async function createRoom() {
-  const player = playerName(), room = $("room").value.trim();
+  const player = playerName();
+  const room = $("room").value.trim();
+
   if (!player || !room) return notice("Preenche o teu nome e o nome da sala.", true);
+
   $("create").disabled = true;
+
   try {
-    const data = await request("/rooms", {method:"POST", body:JSON.stringify({player,room})});
+    const data = await request("/rooms", {
+      method:"POST",
+      body:JSON.stringify({player,room})
+    });
+
+    activeRoom = data.id;
+    $("leave").hidden = false;
     $("rid").value = data.id;
+
     notice(`Sala criada! O teu código é ${data.id}.`);
     await loadRooms();
-  } catch(e) { notice(e.message, true); }
-  finally { $("create").disabled = false; }
+  } catch(e) {
+    notice(e.message, true);
+  } finally {
+    $("create").disabled = false;
+  }
 }
+
 async function joinRoom(id) {
   const player = playerName();
+
   if (!player) return notice("Escreve primeiro o teu nome no campo «O teu nome».", true);
+
   const code = (id || $("rid").value).trim().toUpperCase();
   if (!code) return notice("Introduz o código da sala.", true);
+
   $("join").disabled = true;
+
   try {
-    await request(`/rooms/${encodeURIComponent(code)}/join`, {method:"POST", body:JSON.stringify({player})});
-    notice(`Entraste na sala ${code}!`);
+    await request(`/rooms/${encodeURIComponent(code)}/join`, {
+      method:"POST",
+      body:JSON.stringify({player})
+    });
+
+    activeRoom = code;
+    $("leave").hidden = false;
     $("rid").value = code;
+
+    notice(`Entraste na sala ${code}!`);
     await loadRooms();
-  } catch(e) { notice(e.message, true); }
-  finally { $("join").disabled = false; }
+  } catch(e) {
+    notice(e.message, true);
+  } finally {
+    $("join").disabled = false;
+  }
 }
+
+async function leaveRoom() {
+  if (!activeRoom) return notice("Não estás numa sala.", true);
+
+  const player = playerName();
+  if (!player) return notice("Escreve o teu nome antes de sair.", true);
+
+  $("leave").disabled = true;
+
+  try {
+    await request(`/rooms/${encodeURIComponent(activeRoom)}/leave`, {
+      method:"POST",
+      body:JSON.stringify({player})
+    });
+
+    const oldRoom = activeRoom;
+    activeRoom = null;
+    $("leave").hidden = true;
+    $("rid").value = "";
+
+    notice(`Saíste da sala ${oldRoom}.`);
+    await loadRooms();
+  } catch(e) {
+    notice(e.message, true);
+  } finally {
+    $("leave").disabled = false;
+  }
+}
+
 $("create").addEventListener("click", createRoom);
 $("join").addEventListener("click", () => joinRoom());
+$("leave").addEventListener("click", leaveRoom);
 $("refresh").addEventListener("click", loadRooms);
+
 loadRooms();
 setInterval(loadRooms, 15000);
 </script>
